@@ -125,16 +125,20 @@ kubectl --context kind-hydrowf -n argo port-forward svc/minio 9000:9000 &
 Then run hydrowf-ogc with `HYDROWF_S3_WRITER_ACCESS_KEY` / `HYDROWF_S3_WRITER_SECRET_KEY` from the Secret
 `hydrowf-s3-writer`, `HYDROWF_STS_ENDPOINT=http://localhost:9000` (as for read keys) and an
 `uploads: {role_arn: arn:aws:iam::0:role/hydrowf-writer}` section in its manager config (that section comes
-with hydrowf-ogc's uploads). The writer may write, read and delete only `users/*/uploads/*`,
-`users/*/data/*` and `platform/*`, and list only there: not job outputs under `users/<sub>/runs/`, which Argo
-writes (except as noted below). An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
+with hydrowf-ogc's uploads). The writer may write, read and delete only `users/<sub>/uploads/…`,
+`users/<sub>/data/…` and `platform/…`, and list only there: never job outputs under `users/<sub>/runs/`,
+which Argo writes. An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
 intersection of both policies, and it can't read or write a sealed copy (no key covers `data/` or
 `platform/`). Checked on kind: put, multipart, get and list in the upload prefix allowed; another upload,
 `data/`, `platform/`, the user's whole space and delete refused; the writer copies a multipart object intact.
 
-- IAM's `*` matches `/` too, so `users/*/data/*` also matches a job output under a step named `data`
-  (`users/<sub>/runs/<job>/data/…`), and likewise `uploads`: the writer's policy is a narrowing, not a wall
-  around `runs/`. The session policy names the exact upload prefix.
+- The policy pins `<sub>` to a UUID's shape (`users/????????-????-????-????-????????????/data/*`): IAM's `*`
+  spans `/`, so `users/*/data/*` would also match a `data` folder anywhere inside a job output
+  (`users/<sub>/runs/<job>/fim/depth/data/x.tif`). Each `?` is one character (`/` too), so `/data/` (or
+  `/uploads/`) must begin at the key's 42nd character: for a UUID sub that is the third segment, where a run has
+  `/runs/`, and no other owner's `runs/` key reaches it while subs carry no `/` and job ids are UUIDs. Keycloak's user ids are UUIDs; a sub of another
+  shape simply can't upload. Checked on kind: run outputs with `data` or `uploads` segments, listing a job, and
+  a non-UUID sub refused.
 - Multipart uploads left incomplete under an abandoned upload aren't listed or aborted by the writer; the
   uploads expiry rule (with `AbortIncompleteMultipartUpload`) handles them when it comes.
 
