@@ -16,8 +16,9 @@ MINIO_PY="minio==7.2.20"
 
 secret() {                     # <secret> <key>: its value, or exit (never an empty key)
   local value
-  value=$(kubectl "${ctx[@]}" get secret "$1" -o "jsonpath={.data.$2}") && [ -n "$value" ] \
-    || { echo "s3-reader.sh: secret $1 has no $2" >&2; exit 1; }
+  if ! value=$(kubectl "${ctx[@]}" get secret "$1" -o "jsonpath={.data.$2}") || [ -z "$value" ]; then
+    echo "s3-reader.sh: secret $1 has no $2" >&2; exit 1
+  fi
   printf '%s' "$value" | base64 -d
 }
 
