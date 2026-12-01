@@ -32,6 +32,8 @@ Needs Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl, and the
   credentials, so Argo's artifact repository works unchanged. An init container creates
   `my-bucket` (a folder in the data dir is a bucket). RustFS replaces the quick-start's MinIO
   fork: the MinIO community edition is archived, and RustFS is Apache-2.0.
+- `stac-browser.sh`: STAC Browser for hydrowf-ogc's catalog, a container beside kind (see
+  [STAC Browser](#stac-browser-the-catalog-ui)).
 
 The bucket is on a volume, so it survives a RustFS pod restart; `down.sh` deletes it.
 
@@ -167,6 +169,27 @@ checks one token's `azp`, `aud` and roles, and prints neither. Run the registry 
 and `OUT` override the defaults. The admin password reaches kcadm through its environment
 (`KC_CLI_PASSWORD`), never a command line. Safe to run again. On the cluster's Keycloak the same client and role are made in the
 realm's configuration; the role must go to that service account only, never to a user or group.
+
+## STAC Browser (the catalog UI)
+
+hydrowf-ogc serves a STAC catalog at `/ogc/stac` (its docs/ogc.md, "The STAC catalog"). Radiant Earth's
+[STAC Browser](https://github.com/radiantearth/stac-browser) is its UI, a container beside kind as hydrowf-ogc
+is:
+
+```bash
+./stac-browser.sh                                          # http://localhost:8090, the catalog at :8000/ogc/stac
+CATALOG=http://localhost:8010/ogc/stac PORT=8091 ./stac-browser.sh     # hydrowf-ogc elsewhere
+```
+
+- The UI runs in your browser, which reads the catalog itself: `CATALOG` is an address your browser reaches, not
+  one the container does. hydrowf-ogc answers `/ogc/stac` from any origin (CORS, preflights included).
+- Image 5.2.0, pinned by digest. Port 8090 by default: 8080 is the local Keycloak's.
+- Anonymous: it shows public data. Signing in isn't wired, so a user's private data stays in `/ogc/data`.
+- `down.sh` removes the container with the cluster. The script is safe to run again (it replaces it).
+
+Checked: STAC Browser rendered a catalog seeded from hydrowf-ogc's `legos.yaml` in a headless Chromium
+(Playwright): the NWM forcing collection, and its Item with the CONUS footprint, the 1979-2023 period, the S3
+asset and the hydrowf properties, with no console errors.
 
 ## Steps that read in place (hydrowf-ogc's step-key vendor)
 
