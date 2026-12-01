@@ -111,6 +111,58 @@ safe to run again and prints no keys.
 - Not verified on AWS yet: a read of a missing key may answer 403 rather than 404 (hydrowf-ogc docs/ogc.md,
   Known gaps). Test a sparse Zarr before relying on it.
 
+## Upload keys and sealed copies (hydrowf-ogc `POST /ogc/data/uploads`)
+
+hydrowf-ogc hands a user short-lived keys that may only write one upload prefix
+(`users/<sub>/uploads/<upload id>/`), and at the seal copies the upload to `users/<sub>/data/…` or
+`platform/…` itself. Both need a writer identity, never the admin key:
+
+```bash
+kubectl --context kind-hydrowf -n argo port-forward svc/minio 9000:9000 &
+./s3-writer.sh        # user hydrowf-writer, policy hydrowf-write (s3-writer-policy.json), Secret hydrowf-s3-writer
+```
+
+Then run hydrowf-ogc with `HYDROWF_S3_WRITER_ACCESS_KEY` / `HYDROWF_S3_WRITER_SECRET_KEY` from the Secret
+`hydrowf-s3-writer`, `HYDROWF_STS_ENDPOINT=http://localhost:9000` (as for read keys) and an
+`uploads: {role_arn: arn:aws:iam::0:role/hydrowf-writer}` section in its manager config (that section comes
+with hydrowf-ogc's uploads). The writer may write, read and delete only `users/*/uploads/*`,
+`users/*/data/*` and `platform/*`, and list only there: not job outputs under `users/<sub>/runs/`, which Argo
+writes (except as noted below). An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
+intersection of both policies, and it can't read or write a sealed copy (no key covers `data/` or
+`platform/`). Checked on kind: put, multipart, get and list in the upload prefix allowed; another upload,
+`data/`, `platform/`, the user's whole space and delete refused; the writer copies a multipart object intact.
+
+- IAM's `*` matches `/` too, so `users/*/data/*` also matches a job output under a step named `data`
+  (`users/<sub>/runs/<job>/data/…`), and likewise `uploads`: the writer's policy is a narrowing, not a wall
+  around `runs/`. The session policy names the exact upload prefix.
+- Multipart uploads left incomplete under an abandoned upload aren't listed or aborted by the writer; the
+  uploads expiry rule (with `AbortIncompleteMultipartUpload`) handles them when it comes.
+
+`CLUSTER` and `S3` override the cluster name and the S3 address. The script is safe to run again and prints
+no keys.
+
+**On EKS** there is no writer user: hydrowf-ogc's pod role may `sts:AssumeRole` a role `hydrowf-writer`
+(permissions as `s3-writer-policy.json`, trust policy naming only hydrowf-ogc's role, `sts:TagSession` if Pod
+Identity needs it), and `uploads.role_arn` names it. The sealed copy is made with that role too.
+
+## hydrowf-ogc's Keycloak client (`produced_by`)
+
+The registry lets only hydrowf-ogc set `produced_by` on a data lego: a token of client `hydrowf-ogc`
+(`azp`) carrying the realm role `produced-by-writer`, sent beside the user's (hydrowf-registry README,
+"Keycloak"). In the local Keycloak container (default `hydrowf-keycloak`, realm `hydrowf`):
+
+```bash
+./keycloak-ogc-client.sh   # client hydrowf-ogc (service account only, hydrowf-api audience), role produced-by-writer
+```
+
+It writes the client's secret to `~/.config/hydrowf/keycloak-hydrowf/hydrowf-ogc.secret` (mode 600),
+checks one token's `azp`, `aud` and roles, and prints neither. Run the registry with
+`HYDROWF_OGC_CLIENT_ID=hydrowf-ogc`, and hydrowf-ogc with `HYDROWF_OGC_CLIENT_SECRET` from that file and
+`publish: {client_id: hydrowf-ogc}` in its manager config. `KC_CONTAINER`, `KC_URL`, `REALM`, `AUDIENCE`
+and `OUT` override the defaults. The admin password reaches kcadm through its environment
+(`KC_CLI_PASSWORD`), never a command line. Safe to run again. On the cluster's Keycloak the same client and role are made in the
+realm's configuration; the role must go to that service account only, never to a user or group.
+
 ## Steps that read in place (hydrowf-ogc's step-key vendor)
 
 A step whose dataset port reads the bucket in place (a job output or managed data) gets one-hour read keys for
