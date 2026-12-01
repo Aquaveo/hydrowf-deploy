@@ -126,8 +126,9 @@ Then run hydrowf-ogc with `HYDROWF_S3_WRITER_ACCESS_KEY` / `HYDROWF_S3_WRITER_SE
 `hydrowf-s3-writer`, `HYDROWF_STS_ENDPOINT=http://localhost:9000` (as for read keys) and an
 `uploads: {role_arn: arn:aws:iam::0:role/hydrowf-writer}` section in its manager config (that section comes
 with hydrowf-ogc's uploads). The writer may write, read and delete only `users/<sub>/uploads/…`,
-`users/<sub>/data/…` and `platform/…`, and list only there: never job outputs under `users/<sub>/runs/`,
-which Argo writes. An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
+`users/<sub>/data/…` and `platform/…`, and list only there. Job outputs under `users/<sub>/runs/`, which Argo
+writes, it may only delete (a withdrawn kept output, or one its owner deletes unpublished): never read, write or
+list them; hydrowf-ogc lists them with the reader. An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
 intersection of both policies, and it can't read or write a sealed copy (no key covers `data/` or
 `platform/`). Checked on kind: put, multipart, get and list in the upload prefix allowed; another upload,
 `data/`, `platform/`, the user's whole space and delete refused; the writer copies a multipart object intact.

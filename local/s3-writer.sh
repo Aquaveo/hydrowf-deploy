@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The S3 writer hydrowf-ogc issues upload keys from and copies sealed uploads with (POST /ogc/data/uploads,
-# .../seal): RustFS user hydrowf-writer with policy hydrowf-write (s3-writer-policy.json: Put, Get, Delete
-# and multipart on users/*/uploads/*, users/*/data/* and platform/* of my-bucket, and listing only there).
+# The S3 writer hydrowf-ogc issues upload keys from, copies published uploads with (POST /ogc/data/uploads,
+# .../publish) and deletes data with (DELETE /ogc/data/..., /ogc/jobs/.../outputs/...): RustFS user hydrowf-writer
+# with policy hydrowf-write (s3-writer-policy.json: Put, Get, Delete and multipart on users/<UUID>/uploads/*,
+# users/<UUID>/data/* and platform/* of my-bucket, and listing only there; Delete alone on users/<UUID>/runs/*).
 # An upload key is an STS session of this user narrowed to one upload prefix, so it never reaches further.
 # Its keys are kept in the Secret hydrowf-s3-writer (namespace argo), made once; the script prints none.
 # Safe to run again: it sets the policy, the user and its secret to what they should be.
