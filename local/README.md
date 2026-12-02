@@ -116,18 +116,19 @@ safe to run again and prints no keys.
 ## Upload keys and sealed copies (hydrowf-ogc `POST /ogc/data/uploads`)
 
 hydrowf-ogc hands a user short-lived keys that may only write one upload prefix
-(`users/<sub>/uploads/<upload id>/`), and at the seal copies the upload to `users/<sub>/data/…` or
+(`uploads/<sub>/<upload id>/`), and at the seal copies the upload to `users/<sub>/data/…` or
 `platform/…` itself. Both need a writer identity, never the admin key:
 
 ```bash
 kubectl --context kind-hydrowf -n argo port-forward svc/minio 9000:9000 &
-./s3-writer.sh        # user hydrowf-writer, policy hydrowf-write (s3-writer-policy.json), Secret hydrowf-s3-writer
+./s3-writer.sh        # user hydrowf-writer, policy hydrowf-write (s3-writer-policy.json), Secret hydrowf-s3-writer,
+                      # and my-bucket's uploads expiry rule
 ```
 
 Then run hydrowf-ogc with `HYDROWF_S3_WRITER_ACCESS_KEY` / `HYDROWF_S3_WRITER_SECRET_KEY` from the Secret
 `hydrowf-s3-writer`, `HYDROWF_STS_ENDPOINT=http://localhost:9000` (as for read keys) and an
 `uploads: {role_arn: arn:aws:iam::0:role/hydrowf-writer}` section in its manager config (that section comes
-with hydrowf-ogc's uploads). The writer may write, read and delete only `users/<sub>/uploads/…`,
+with hydrowf-ogc's uploads). The writer may write, read and delete only `uploads/<sub>/…`,
 `users/<sub>/data/…` and `platform/…`, and list only there. Job outputs under `users/<sub>/runs/`, which Argo
 writes, it may only delete (a withdrawn kept output, or one its owner deletes unpublished): never read, write or
 list them; hydrowf-ogc lists them with the reader. An upload key is an STS session of the writer narrowed to its prefix, so what it may do is the
@@ -137,20 +138,31 @@ intersection of both policies, and it can't read or write a sealed copy (no key 
 
 - The policy pins `<sub>` to a UUID's shape (`users/????????-????-????-????-????????????/data/*`): IAM's `*`
   spans `/`, so `users/*/data/*` would also match a `data` folder anywhere inside a job output
-  (`users/<sub>/runs/<job>/fim/depth/data/x.tif`). Each `?` is one character (`/` too), so `/data/` (or
-  `/uploads/`) must begin at the key's 42nd character: for a UUID sub that is the third segment, where a run has
+  (`users/<sub>/runs/<job>/fim/depth/data/x.tif`). Each `?` is one character (`/` too), so `/data/` must
+  begin at the key's 42nd character: for a UUID sub that is the third segment, where a run has
   `/runs/`, and no other owner's `runs/` key reaches it while subs carry no `/` and job ids are UUIDs. Keycloak's user ids are UUIDs; a sub of another
   shape simply can't upload. Checked on kind: run outputs with `data` or `uploads` segments, listing a job, and
   a non-UUID sub refused.
-- Multipart uploads left incomplete under an abandoned upload aren't listed or aborted by the writer; the
-  uploads expiry rule (with `AbortIncompleteMultipartUpload`) handles them when it comes.
+- **Uploads expire.** Uploads in progress live outside `users/` so that one prefix rule covers them: the bucket's
+  lifecycle rule `uploads-expire` deletes what is under `uploads/` at least a day after it was written (S3
+  counts days from the next midnight UTC, so 1 to 2 days), and aborts multipart uploads left incomplete there
+  after a day as well. A published upload was copied to `data/` or
+  `platform/` already, which no rule touches. (A rule under `users/` would need every upload object tagged, and
+  nothing makes an S3 client tag, or a part upload carry, one.) `s3-writer.sh` sets it, keeping any other rule the
+  bucket has (rewritten through minio-py 7.2's model: an element it doesn't know would be dropped). Checked on kind (RustFS 1.0.5): it is stored, and objects an upload key writes, multipart
+  included, carry its `expiry-date`; a `data/` object doesn't. Expired objects are deleted in the background
+  (as on S3), so they may outlive their date a little; the deletion itself hasn't been watched on kind yet.
+  A bucket used before this layout may hold uploads under `users/<sub>/uploads/`: the writer may no longer
+  delete them and no rule expires them, so delete them once with the admin key.
 
 `CLUSTER` and `S3` override the cluster name and the S3 address. The script is safe to run again and prints
 no keys.
 
 **On EKS** there is no writer user: hydrowf-ogc's pod role may `sts:AssumeRole` a role `hydrowf-writer`
 (permissions as `s3-writer-policy.json`, trust policy naming only hydrowf-ogc's role, `sts:TagSession` if Pod
-Identity needs it), and `uploads.role_arn` names it. The sealed copy is made with that role too.
+Identity needs it), and `uploads.role_arn` names it. The sealed copy is made with that role too. Give the bucket the same
+expiry rule (prefix `uploads/`, `Expiration` 1 day, `AbortIncompleteMultipartUpload` 1 day), for example with
+`aws s3api put-bucket-lifecycle-configuration`, merged with the bucket's other rules: the call replaces them all.
 
 ## hydrowf-ogc's Keycloak client (`produced_by`)
 

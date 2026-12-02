@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # The S3 writer hydrowf-ogc issues upload keys from, copies published uploads with (POST /ogc/data/uploads,
 # .../publish) and deletes data with (DELETE /ogc/data/..., /ogc/jobs/.../outputs/...): RustFS user hydrowf-writer
-# with policy hydrowf-write (s3-writer-policy.json: Put, Get, Delete and multipart on users/<UUID>/uploads/*,
+# with policy hydrowf-write (s3-writer-policy.json: Put, Get, Delete and multipart on uploads/<UUID>/*,
 # users/<UUID>/data/* and platform/* of my-bucket, and listing only there; Delete alone on users/<UUID>/runs/*).
 # An upload key is an STS session of this user narrowed to one upload prefix, so it never reaches further.
+# It also gives my-bucket the uploads expiry rule: what is under uploads/ (uploads never published) goes a day
+# after it was written, and multipart uploads left incomplete there a day after they began. Other lifecycle
+# rules the bucket has are kept (rewritten through minio-py's model: an element it doesn't know is dropped).
 # Its keys are kept in the Secret hydrowf-s3-writer (namespace argo), made once; the script prints none.
 # Safe to run again: it sets the policy, the user and its secret to what they should be.
 #
@@ -16,6 +19,7 @@ cd "$(dirname "$0")"
 ctx=(--context "kind-${CLUSTER:-hydrowf}" -n argo)
 S3=${S3:-localhost:9000}
 MINIO_PY="minio==7.2.20"
+BUCKET=my-bucket               # as in s3-writer-policy.json
 
 secret() {                     # <secret> <key>: its value, or exit (never an empty key)
   local value
@@ -36,11 +40,11 @@ fi
 # -e NAME takes the value from this environment, so no key is on a command line.
 ADMIN_K=$(secret my-minio-cred accesskey); ADMIN_S=$(secret my-minio-cred secretkey)
 WRITER_K=$(secret hydrowf-s3-writer accesskey); WRITER_S=$(secret hydrowf-s3-writer secretkey)
-export S3 ADMIN_K ADMIN_S WRITER_K WRITER_S
+export S3 BUCKET ADMIN_K ADMIN_S WRITER_K WRITER_S
 
 echo "== policy hydrowf-write and user hydrowf-writer on $S3"
 docker run --rm --network host -v "$PWD/s3-writer-policy.json:/policy.json:ro" \
-  -e S3 -e ADMIN_K -e ADMIN_S -e WRITER_K -e WRITER_S \
+  -e S3 -e BUCKET -e ADMIN_K -e ADMIN_S -e WRITER_K -e WRITER_S \
   python:3.12-slim sh -c "pip install -q --disable-pip-version-check --root-user-action=ignore '$MINIO_PY' >/dev/null && python -I -c '
 import json, os
 from minio.credentials import StaticProvider
@@ -56,4 +60,19 @@ except Exception as err:  # RustFS answers in a cipher minio-py 7.2 cannot read;
 info = json.loads(admin.user_info(os.environ[\"WRITER_K\"]))
 assert info.get(\"policyName\") == \"hydrowf-write\" and info.get(\"status\") == \"enabled\", info
 print(\"   user\", os.environ[\"WRITER_K\"], \"enabled, policy\", info[\"policyName\"])
+
+from minio import Minio
+from minio.commonconfig import ENABLED, Filter
+from minio.lifecycleconfig import AbortIncompleteMultipartUpload, Expiration, LifecycleConfig, Rule
+s3 = Minio(os.environ[\"S3\"], access_key=os.environ[\"ADMIN_K\"], secret_key=os.environ[\"ADMIN_S\"], secure=False)
+bucket, rule_id = os.environ[\"BUCKET\"], \"uploads-expire\"
+found = s3.get_bucket_lifecycle(bucket)
+others = [r for r in (found.rules if found else []) if r.rule_id != rule_id]
+s3.set_bucket_lifecycle(bucket, LifecycleConfig(others + [Rule(
+    ENABLED, rule_filter=Filter(prefix=\"uploads/\"), rule_id=rule_id, expiration=Expiration(days=1),
+    abort_incomplete_multipart_upload=AbortIncompleteMultipartUpload(days_after_initiation=1))]))
+ours = [r for r in s3.get_bucket_lifecycle(bucket).rules if r.rule_id == rule_id]
+assert len(ours) == 1 and ours[0].rule_filter.prefix == \"uploads/\" and ours[0].expiration.days == 1, ours
+assert ours[0].abort_incomplete_multipart_upload.days_after_initiation == 1, ours
+print(\"   bucket\", bucket, \"rule\", rule_id, \"(uploads/: 1 day), other rules kept:\", len(others))
 '"
