@@ -7,6 +7,9 @@
 # It also gives my-bucket the uploads expiry rule: what is under uploads/ (uploads never published) goes a day
 # after it was written, and multipart uploads left incomplete there a day after they began. Other lifecycle
 # rules the bucket has are kept (rewritten through minio-py's model: an element it doesn't know is dropped).
+# And it gives the bucket the CORS rule studio-uploads: hydrowf-studio's page (STUDIO_ORIGINS, space-separated,
+# default http://localhost:8000) writes uploads straight to S3 with the keys /ogc hands it, and reads ETags for
+# multipart. Other CORS rules the bucket has are kept. CORS lets the page ask; the keys decide what it may do.
 # Its keys are kept in the Secret hydrowf-s3-writer (namespace argo), made once; the script prints none.
 # Safe to run again: it sets the policy, the user and its secret to what they should be.
 #
@@ -19,6 +22,8 @@ cd "$(dirname "$0")"
 ctx=(--context "kind-${CLUSTER:-hydrowf}" -n argo)
 S3=${S3:-localhost:9000}
 MINIO_PY="minio==7.2.20"
+BOTO3="boto3==1.35.36"
+STUDIO_ORIGINS=${STUDIO_ORIGINS:-http://localhost:8000}
 BUCKET=my-bucket               # as in s3-writer-policy.json
 
 secret() {                     # <secret> <key>: its value, or exit (never an empty key)
@@ -40,12 +45,12 @@ fi
 # -e NAME takes the value from this environment, so no key is on a command line.
 ADMIN_K=$(secret my-minio-cred accesskey); ADMIN_S=$(secret my-minio-cred secretkey)
 WRITER_K=$(secret hydrowf-s3-writer accesskey); WRITER_S=$(secret hydrowf-s3-writer secretkey)
-export S3 BUCKET ADMIN_K ADMIN_S WRITER_K WRITER_S
+export S3 BUCKET STUDIO_ORIGINS ADMIN_K ADMIN_S WRITER_K WRITER_S
 
 echo "== policy hydrowf-write and user hydrowf-writer on $S3"
 docker run --rm --network host -v "$PWD/s3-writer-policy.json:/policy.json:ro" \
-  -e S3 -e BUCKET -e ADMIN_K -e ADMIN_S -e WRITER_K -e WRITER_S \
-  python:3.12-slim sh -c "pip install -q --disable-pip-version-check --root-user-action=ignore '$MINIO_PY' >/dev/null && python -I -c '
+  -e S3 -e BUCKET -e STUDIO_ORIGINS -e ADMIN_K -e ADMIN_S -e WRITER_K -e WRITER_S \
+  python:3.12-slim sh -c "pip install -q --disable-pip-version-check --root-user-action=ignore '$MINIO_PY' '$BOTO3' >/dev/null && python -I -c '
 import json, os
 from minio.credentials import StaticProvider
 from minio.minioadmin import MinioAdmin
@@ -75,4 +80,24 @@ ours = [r for r in s3.get_bucket_lifecycle(bucket).rules if r.rule_id == rule_id
 assert len(ours) == 1 and ours[0].rule_filter.prefix == \"uploads/\" and ours[0].expiration.days == 1, ours
 assert ours[0].abort_incomplete_multipart_upload.days_after_initiation == 1, ours
 print(\"   bucket\", bucket, \"rule\", rule_id, \"(uploads/: 1 day), other rules kept:\", len(others))
+
+import boto3
+from botocore.exceptions import ClientError
+cors_id = \"studio-uploads\"
+origins = os.environ[\"STUDIO_ORIGINS\"].split()
+assert origins and all(o.startswith((\"http://\", \"https://\")) and o.count(\"/\") == 2 for o in origins), origins
+client = boto3.client(\"s3\", endpoint_url=\"http://\" + os.environ[\"S3\"], region_name=\"us-east-1\",
+                      aws_access_key_id=os.environ[\"ADMIN_K\"], aws_secret_access_key=os.environ[\"ADMIN_S\"])
+try:
+    kept = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") != cors_id]
+except ClientError as err:
+    if err.response[\"Error\"][\"Code\"] != \"NoSuchCORSConfiguration\":
+        raise
+    kept = []
+client.put_bucket_cors(Bucket=bucket, CORSConfiguration={\"CORSRules\": kept + [{
+    \"ID\": cors_id, \"AllowedOrigins\": origins, \"AllowedMethods\": [\"PUT\", \"POST\", \"GET\", \"HEAD\"],
+    \"AllowedHeaders\": [\"*\"], \"ExposeHeaders\": [\"ETag\"], \"MaxAgeSeconds\": 600}]})
+ours = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") == cors_id]
+assert len(ours) == 1 and ours[0][\"AllowedOrigins\"] == origins and \"ETag\" in ours[0].get(\"ExposeHeaders\", []), ours
+print(\"   bucket\", bucket, \"CORS\", cors_id, \"for\", \" \".join(origins), \"; other CORS rules kept:\", len(kept))
 '"
