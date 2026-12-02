@@ -157,8 +157,8 @@ intersection of both policies, and it can't read or write a sealed copy (no key 
 
 - **Browser uploads (CORS).** hydrowf-studio's page writes uploads straight to S3 with the keys /ogc hands it, so
   the bucket answers that page's preflights: `s3-writer.sh` sets the CORS rule `studio-uploads` (origins from
-  `STUDIO_ORIGINS`, space-separated, default `http://localhost:8000`; PUT, POST, GET, HEAD; any header; `ETag`
-  exposed, which multipart uploads read), keeping the bucket's other CORS rules. CORS only lets that page ask:
+  `STUDIO_ORIGINS`, space-separated, default `http://localhost:8000`; PUT, POST, GET, HEAD, and DELETE to abort a
+  failed multipart upload; any header; `ETag` exposed, which multipart uploads read), keeping the bucket's other CORS rules. CORS only lets that page ask:
   what a request may do is still the upload keys' policy. Checked on kind (RustFS 1.0.5): the rule is stored with
   its ID; a preflight from a listed origin is 200 with `Access-Control-Allow-Origin`, from another 403.
 

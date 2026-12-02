@@ -9,7 +9,7 @@
 # rules the bucket has are kept (rewritten through minio-py's model: an element it doesn't know is dropped).
 # And it gives the bucket the CORS rule studio-uploads: hydrowf-studio's page (STUDIO_ORIGINS, space-separated,
 # default http://localhost:8000) writes uploads straight to S3 with the keys /ogc hands it, and reads ETags for
-# multipart. Other CORS rules the bucket has are kept. CORS lets the page ask; the keys decide what it may do.
+# multipart (DELETE aborts a failed one). Other CORS rules the bucket has are kept. CORS lets the page ask; the keys decide what it may do.
 # Its keys are kept in the Secret hydrowf-s3-writer (namespace argo), made once; the script prints none.
 # Safe to run again: it sets the policy, the user and its secret to what they should be.
 #
@@ -95,7 +95,7 @@ except ClientError as err:
         raise
     kept = []
 client.put_bucket_cors(Bucket=bucket, CORSConfiguration={\"CORSRules\": kept + [{
-    \"ID\": cors_id, \"AllowedOrigins\": origins, \"AllowedMethods\": [\"PUT\", \"POST\", \"GET\", \"HEAD\"],
+    \"ID\": cors_id, \"AllowedOrigins\": origins, \"AllowedMethods\": [\"PUT\", \"POST\", \"GET\", \"HEAD\", \"DELETE\"],
     \"AllowedHeaders\": [\"*\"], \"ExposeHeaders\": [\"ETag\"], \"MaxAgeSeconds\": 600}]})
 ours = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") == cors_id]
 assert len(ours) == 1 and ours[0][\"AllowedOrigins\"] == origins and \"ETag\" in ours[0].get(\"ExposeHeaders\", []), ours
