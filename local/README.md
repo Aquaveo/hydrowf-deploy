@@ -155,14 +155,22 @@ intersection of both policies, and it can't read or write a sealed copy (no key 
   A bucket used before this layout may hold uploads under `users/<sub>/uploads/`: the writer may no longer
   delete them and no rule expires them, so delete them once with the admin key.
 
-`CLUSTER` and `S3` override the cluster name and the S3 address. The script is safe to run again and prints
-no keys.
+- **Browser uploads (CORS).** hydrowf-studio's page writes uploads straight to S3 with the keys /ogc hands it, so
+  the bucket answers that page's preflights: `s3-writer.sh` sets the CORS rule `studio-uploads` (origins from
+  `STUDIO_ORIGINS`, space-separated, default `http://localhost:8000`; PUT, POST, GET, HEAD; any header; `ETag`
+  exposed, which multipart uploads read), keeping the bucket's other CORS rules. CORS only lets that page ask:
+  what a request may do is still the upload keys' policy. Checked on kind (RustFS 1.0.5): the rule is stored with
+  its ID; a preflight from a listed origin is 200 with `Access-Control-Allow-Origin`, from another 403.
+
+`CLUSTER`, `S3` and `STUDIO_ORIGINS` override the cluster name, the S3 address and the studio's origins. The script
+is safe to run again and prints no keys.
 
 **On EKS** there is no writer user: hydrowf-ogc's pod role may `sts:AssumeRole` a role `hydrowf-writer`
 (permissions as `s3-writer-policy.json`, trust policy naming only hydrowf-ogc's role, `sts:TagSession` if Pod
 Identity needs it), and `uploads.role_arn` names it. The sealed copy is made with that role too. Give the bucket the same
 expiry rule (prefix `uploads/`, `Expiration` 1 day, `AbortIncompleteMultipartUpload` 1 day), for example with
-`aws s3api put-bucket-lifecycle-configuration`, merged with the bucket's other rules: the call replaces them all.
+`aws s3api put-bucket-lifecycle-configuration`, merged with the bucket's other rules: the call replaces them all. The
+same for the CORS rule (`aws s3api put-bucket-cors`, the studio portal's origin): S3 takes it as kind does.
 
 ## hydrowf-ogc's Keycloak client (`produced_by`)
 
