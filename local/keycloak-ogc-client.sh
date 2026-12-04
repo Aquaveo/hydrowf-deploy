@@ -55,7 +55,7 @@ else                           # set again: a mapper edited by hand gets its aud
 fi
 
 if ! kc get "roles/$ROLE" -r "$REALM" >/dev/null 2>&1; then
-  kc create roles -r "$REALM" -s "name=$ROLE" -s "description=Sets produced_by on data legos ($CLIENT only)" >/dev/null
+  kc create roles -r "$REALM" -s "name=$ROLE" -s "description=Sets produced_by on data sources ($CLIENT only)" >/dev/null
   echo "== realm role $ROLE: created"
 fi
 kc add-roles -r "$REALM" --uusername "service-account-$CLIENT" --rolename "$ROLE"
