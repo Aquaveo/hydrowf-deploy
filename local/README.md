@@ -190,6 +190,28 @@ and `OUT` override the defaults. The admin password reaches kcadm through its en
 (`KC_CLI_PASSWORD`), never a command line. Safe to run again. On the cluster's Keycloak the same client and role are made in the
 realm's configuration; the role must go to that service account only, never to a user or group.
 
+## hydrowf-py's Keycloak client (notebook and script login)
+
+People log in from [hydrowf-py](https://github.com/Aquaveo/hydrowf-py), the Python SDK, with the device
+authorization grant: the SDK prints a URL and a code, the person logs in in a browser, and the SDK gets their
+tokens. A notebook can't keep a secret, so the client is public.
+
+```bash
+./keycloak-sdk-client.sh   # client hydrowf-py (public, device grant only, hydrowf-api audience, groups)
+```
+
+The device grant is the client's only flow: no browser redirect, password, implicit or service account flow.
+Its access tokens carry `hydrowf-api` in `aud`, which hydrowf-ogc and the registry require, and the user's
+groups (full path) in `groups`, which hydrowf-core's namespaces read; no realm or client roles (no service reads
+a user's), and no `microprofile-jwt` scope (a second writer of `groups`). It gets no offline tokens
+(`offline_access` is removed, default or optional): a login lasts as long as the realm's SSO
+session, whose settings the script prints (Keycloak's defaults: access tokens 5 minutes, the refresh token until
+30 minutes idle or 10 hours after the login). The script starts one device authorization to check the grant
+answers, and prints no code. `KC_CONTAINER`, `KC_URL`, `REALM`, `CLIENT` and `AUDIENCE` override the defaults.
+Safe to run again. hydrowf-py then logs in with `issuer = "http://localhost:8080/realms/hydrowf"` and
+`client_id = "hydrowf-py"` (a profile in `~/.config/hydrowf/config.toml`). On the cluster's Keycloak the same
+client is made in the realm's configuration.
+
 ## STAC Browser (the catalog UI)
 
 hydrowf-ogc serves a STAC catalog at `/ogc/stac` (its docs/ogc.md, "The STAC catalog"). Radiant Earth's
