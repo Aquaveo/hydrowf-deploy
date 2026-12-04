@@ -77,7 +77,7 @@ aws --endpoint-url http://localhost:9000 s3 cp conus_nextgen.gpkg s3://my-bucket
 aws --endpoint-url http://localhost:9000 s3 cp conus_igraph_network.gpickle s3://my-bucket/hydrofabric/v2.2/
 ```
 
-Then render and submit a pipeline lego with hydrowf-core (`hydrowf_core.adapters.argo.render`,
+Then render and submit a pipeline with hydrowf-core (`hydrowf_core.adapters.argo.render`,
 `ArgoRuntime`, see its README).
 
 ## Smoke test
@@ -174,7 +174,7 @@ same for the CORS rule (`aws s3api put-bucket-cors`, the studio portal's origin)
 
 ## hydrowf-ogc's Keycloak client (`produced_by`)
 
-The registry lets only hydrowf-ogc set `produced_by` on a data lego: a token of client `hydrowf-ogc`
+The registry lets only hydrowf-ogc set `produced_by` on a data source: a token of client `hydrowf-ogc`
 (`azp`) carrying the realm role `produced-by-writer`, sent beside the user's (hydrowf-registry README,
 "Keycloak"). In the local Keycloak container (default `hydrowf-keycloak`, realm `hydrowf`):
 
@@ -207,7 +207,7 @@ CATALOG=http://localhost:8010/ogc/stac PORT=8091 ./stac-browser.sh     # hydrowf
 - Anonymous: it shows public data. Signing in isn't wired, so a user's private data stays in `/ogc/data`.
 - `down.sh` removes the container with the cluster. The script is safe to run again (it replaces it).
 
-Checked: STAC Browser rendered a catalog seeded from hydrowf-ogc's `legos.yaml` in a headless Chromium
+Checked: STAC Browser rendered a catalog seeded from hydrowf-ogc's `entries.yaml` in a headless Chromium
 (Playwright): the NWM forcing collection, and its Item with the CONUS footprint, the 1979-2023 period, the S3
 asset and the hydrowf properties, with no console errors.
 
