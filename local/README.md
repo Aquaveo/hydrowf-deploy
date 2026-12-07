@@ -203,11 +203,21 @@ tokens. A notebook can't keep a secret, so the client is public.
 The device grant is the client's only flow: no browser redirect, password, implicit or service account flow.
 Its access tokens carry `hydrowf-api` in `aud`, which hydrowf-ogc and the registry require, and the user's
 groups (full path) in `groups`, which hydrowf-core's namespaces read; no realm or client roles (no service reads
-a user's), and no `microprofile-jwt` scope (a second writer of `groups`). It gets no offline tokens
-(`offline_access` is removed, default or optional): a login lasts as long as the realm's SSO
-session, whose settings the script prints (Keycloak's defaults: access tokens 5 minutes, the refresh token until
-30 minutes idle or 10 hours after the login). The script starts one device authorization to check the grant
-answers, and prints no code. `KC_CONTAINER`, `KC_URL`, `REALM`, `CLIENT` and `AUDIENCE` override the defaults.
+a user's), and no `microprofile-jwt` scope (a second writer of `groups`). A login lasts as long as the realm's
+SSO session, whose settings the script prints (Keycloak's defaults: access tokens 5 minutes, the refresh token
+until 30 minutes idle or 10 hours after the login). The client asks for consent: the person sees what the SDK
+asks for before it gets a token.
+
+Scripts and CI, which nobody watches, use an offline token instead: a person gets one once
+(`hydrowf.auth.offline_token`), and the script exchanges it for access tokens. `offline_access` is an optional
+scope, never a default one, so only a login that asks for it gets one. The script sets the realm's offline
+sessions to end 90 days after their login however often used (`OFFLINE_MAX`, seconds; Keycloak's default
+never ends one used every 30 days; realm-wide), and stops if the realm revokes refresh tokens on use, which
+would make an offline token kept in a CI secret work only once. A person ends one in Keycloak's account console
+(Applications), or with `RefreshToken(...).revoke()`.
+
+The script starts one device authorization to check the grant answers, and prints no code. `KC_CONTAINER`,
+`KC_URL`, `REALM`, `CLIENT`, `AUDIENCE` and `OFFLINE_MAX` override the defaults.
 Safe to run again. hydrowf-py then logs in with `issuer = "http://localhost:8080/realms/hydrowf"` and
 `client_id = "hydrowf-py"` (a profile in `~/.config/hydrowf/config.toml`). On the cluster's Keycloak the same
 client is made in the realm's configuration.
