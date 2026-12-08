@@ -281,8 +281,8 @@ key is the published `admin` / `password`. Use it to test the mechanism, not the
 
 **On EKS** hydrowf-ogc runs in a pod with its own service account and uses its mounted token (no
 `HYDROWF_K8S_*`, no token Secret):
-- Bind that account the same two rights as `hydrowf-ogc.yaml` (create TokenReviews cluster-wide, get pods in
-  the workflows' namespace); it creates nothing else through the Kubernetes API. Workflows are submitted through
+- Bind that account the same rights as `hydrowf-ogc.yaml` (create TokenReviews cluster-wide, get pods and
+  pods/log in the workflows' namespace); it creates nothing else through the Kubernetes API. Workflows are submitted through
   argo-server with `HYDROWF_ARGO_TOKEN`: the identity behind it is the one that may create workflows, and only
   hydrowf-ogc holds it.
 - argo-server runs in `client` or `sso` auth mode (never `server`), and a NetworkPolicy lets only hydrowf-ogc

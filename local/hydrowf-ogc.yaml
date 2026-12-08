@@ -1,6 +1,7 @@
 # hydrowf-ogc's identity in the cluster, for its step-key vendor (hydrowf-ogc docs/ogc.md, "Steps that read in
 # place"): a step that reads the bucket in place sends its pod's projected token, and the vendor checks it with a
-# TokenReview and reads the pod. Those two calls are all this identity may make.
+# TokenReview and reads the pod. It also reads a step pod's log (GET /jobs/{id}/steps/{step}/log, for the run's
+# owner only). Those three reads are all this identity may make.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -34,7 +35,7 @@ metadata:
   namespace: argo
 rules:
   - apiGroups: [""]
-    resources: ["pods"]
+    resources: ["pods", "pods/log"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
