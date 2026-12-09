@@ -9,7 +9,9 @@
 # rules the bucket has are kept (rewritten through minio-py's model: an element it doesn't know is dropped).
 # And it gives the bucket the CORS rule studio-uploads: hydrowf-studio's page (STUDIO_ORIGINS, space-separated,
 # default http://localhost:8000) writes uploads straight to S3 with the keys /ogc hands it, and reads ETags for
-# multipart (DELETE aborts a failed one). Other CORS rules the bucket has are kept. CORS lets the page ask; the keys decide what it may do.
+# multipart (DELETE aborts a failed one). And the CORS rule catalog-reads: any page may GET and HEAD, with a Range,
+# what it already has a presigned URL for (STAC Browser draws a COG asset from its own origin). Other CORS rules
+# the bucket has are kept. CORS lets the page ask; the keys (or the presigned URL) decide what it may do.
 # Its keys are kept in the Secret hydrowf-s3-writer (namespace argo), made once; the script prints none.
 # Safe to run again: it sets the policy, the user and its secret to what they should be.
 #
@@ -83,21 +85,26 @@ print(\"   bucket\", bucket, \"rule\", rule_id, \"(uploads/: 1 day), other rules
 
 import boto3
 from botocore.exceptions import ClientError
-cors_id = \"studio-uploads\"
+ours_ids = {\"studio-uploads\", \"catalog-reads\"}
 origins = os.environ[\"STUDIO_ORIGINS\"].split()
 assert origins and all(o.startswith((\"http://\", \"https://\")) and o.count(\"/\") == 2 for o in origins), origins
 client = boto3.client(\"s3\", endpoint_url=\"http://\" + os.environ[\"S3\"], region_name=\"us-east-1\",
                       aws_access_key_id=os.environ[\"ADMIN_K\"], aws_secret_access_key=os.environ[\"ADMIN_S\"])
 try:
-    kept = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") != cors_id]
+    kept = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") not in ours_ids]
 except ClientError as err:
     if err.response[\"Error\"][\"Code\"] != \"NoSuchCORSConfiguration\":
         raise
     kept = []
 client.put_bucket_cors(Bucket=bucket, CORSConfiguration={\"CORSRules\": kept + [{
-    \"ID\": cors_id, \"AllowedOrigins\": origins, \"AllowedMethods\": [\"PUT\", \"POST\", \"GET\", \"HEAD\", \"DELETE\"],
-    \"AllowedHeaders\": [\"*\"], \"ExposeHeaders\": [\"ETag\"], \"MaxAgeSeconds\": 600}]})
-ours = [r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") == cors_id]
-assert len(ours) == 1 and ours[0][\"AllowedOrigins\"] == origins and \"ETag\" in ours[0].get(\"ExposeHeaders\", []), ours
-print(\"   bucket\", bucket, \"CORS\", cors_id, \"for\", \" \".join(origins), \"; other CORS rules kept:\", len(kept))
+    \"ID\": \"studio-uploads\", \"AllowedOrigins\": origins, \"AllowedMethods\": [\"PUT\", \"POST\", \"GET\", \"HEAD\", \"DELETE\"],
+    \"AllowedHeaders\": [\"*\"], \"ExposeHeaders\": [\"ETag\"], \"MaxAgeSeconds\": 600}, {
+    \"ID\": \"catalog-reads\", \"AllowedOrigins\": [\"*\"], \"AllowedMethods\": [\"GET\", \"HEAD\"], \"AllowedHeaders\": [\"*\"],
+    \"ExposeHeaders\": [\"Content-Range\", \"Accept-Ranges\", \"Content-Length\", \"ETag\"], \"MaxAgeSeconds\": 600}]})
+ours = {r[\"ID\"]: r for r in client.get_bucket_cors(Bucket=bucket)[\"CORSRules\"] if r.get(\"ID\") in ours_ids}
+assert set(ours) == ours_ids and ours[\"studio-uploads\"][\"AllowedOrigins\"] == origins, ours
+assert \"ETag\" in ours[\"studio-uploads\"].get(\"ExposeHeaders\", []), ours
+assert ours[\"catalog-reads\"][\"AllowedOrigins\"] == [\"*\"] and sorted(ours[\"catalog-reads\"][\"AllowedMethods\"]) == [\"GET\", \"HEAD\"], ours
+print(\"   bucket\", bucket, \"CORS studio-uploads for\", \" \".join(origins), \"and catalog-reads for any page;\",
+      \"other CORS rules kept:\", len(kept))
 '"
