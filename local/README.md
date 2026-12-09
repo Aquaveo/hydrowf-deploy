@@ -161,6 +161,10 @@ intersection of both policies, and it can't read or write a sealed copy (no key 
   failed multipart upload; any header; `ETag` exposed, which multipart uploads read), keeping the bucket's other CORS rules. CORS only lets that page ask:
   what a request may do is still the upload keys' policy. Checked on kind (RustFS 1.0.5): the rule is stored with
   its ID; a preflight from a listed origin is 200 with `Access-Control-Allow-Origin`, from another 403.
+- **Catalog reads (CORS).** STAC Browser draws a COG asset by reading ranges of it from its own page, through
+  /ogc's redirect to a presigned GET. `s3-writer.sh` also sets the CORS rule `catalog-reads`: any origin, GET and
+  HEAD only, any header (a `Range`), and `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag` exposed.
+  It lets a page read only what it already holds a presigned URL for; it allows no writes.
 
 `CLUSTER`, `S3` and `STUDIO_ORIGINS` override the cluster name, the S3 address and the studio's origins. The script
 is safe to run again and prints no keys.
