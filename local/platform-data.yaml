@@ -1,0 +1,18 @@
+# The CONUS hydrofabric this deployment hosts, as data sources (hydrowf-core docs/design/realization-builder.md 12.3):
+# a run whose hydrofabric is one of these, as a data block or as its s3:// URL, can reuse an earlier subset.
+# Copy the files to these locations first (README, "Hosted hydrofabric"), then seed this file into the registry.
+- kind: data
+  id: hydrowf/conus-hydrofabric-gpkg
+  version: 2.2.0
+  title: CONUS hydrofabric v2.2 (GeoPackage, ngen layout)
+  visibility: public
+  type: {id: hydrowf/hydrofabric-gpkg, version: 1.1.0}
+  location: platform/hydrowf/conus-hydrofabric-gpkg/2.2.0/conus_nextgen.gpkg
+
+- kind: data
+  id: hydrowf/conus-hydrofabric-graph
+  version: 2.2.0
+  title: CONUS hydrofabric v2.2 network graph (igraph pickle)
+  visibility: public
+  type: {id: hydrowf/hydrofabric-graph, version: 1.1.0}
+  location: platform/hydrowf/conus-hydrofabric-graph/2.2.0/conus_igraph_network.gpickle

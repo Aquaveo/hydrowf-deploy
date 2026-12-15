@@ -80,6 +80,24 @@ aws --endpoint-url http://localhost:9000 s3 cp conus_igraph_network.gpickle s3:/
 Then render and submit a pipeline with hydrowf-core (`hydrowf_core.adapters.argo.render`,
 `ArgoRuntime`, see its README).
 
+### Hosted hydrofabric
+
+Pipelines from `hydrowf/ngiab-simulation@0.12.0` on cut the basin in a cacheable step (`ngiab-subset`): a run reuses
+a published basin only when its hydrofabric has a key, which it has as data the platform hosts. Hosted data lives
+under `platform/<ns>/<name>/<version>/`, so copy the files there (in the bucket, no download) and seed
+[platform-data.yaml](platform-data.yaml) into the registry (as the entries, `python -m hydrowf_registry.seed`):
+
+```sh
+aws --endpoint-url http://localhost:9000 s3 cp s3://my-bucket/hydrofabric/v2.2/conus_nextgen.gpkg \
+  s3://my-bucket/platform/hydrowf/conus-hydrofabric-gpkg/2.2.0/conus_nextgen.gpkg
+aws --endpoint-url http://localhost:9000 s3 cp s3://my-bucket/hydrofabric/v2.2/conus_igraph_network.gpickle \
+  s3://my-bucket/platform/hydrowf/conus-hydrofabric-graph/2.2.0/conus_igraph_network.gpickle
+```
+
+Then give runs `s3://my-bucket/platform/hydrowf/conus-hydrofabric-gpkg/2.2.0/conus_nextgen.gpkg` (and the graph), or
+pick the data in a studio graph. Checked on kind 2026-12-14: a second run with the same feature showed `subset` as
+`cached` once the first run's basin was published.
+
 ## Smoke test
 
 ```sh
