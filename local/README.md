@@ -85,7 +85,9 @@ Then render and submit a pipeline with hydrowf-core (`hydrowf_core.adapters.argo
 Pipelines from `hydrowf/ngiab-simulation@0.12.0` on cut the basin in a cacheable step (`ngiab-subset`): a run reuses
 a published basin only when its hydrofabric has a key, which it has as data the platform hosts. Hosted data lives
 under `platform/<ns>/<name>/<version>/`, so copy the files there (in the bucket, no download) and seed
-[platform-data.yaml](platform-data.yaml) into the registry (as the entries, `python -m hydrowf_registry.seed`):
+[platform-data.yaml](platform-data.yaml) into the registry (as the entries, `python -m hydrowf_registry.seed`). Seed
+it after hydrowf-tools' dev seed (its README, "The dev seed"), whose `nextgen/entries.yaml` holds the hydrofabric
+datatypes these entries follow:
 
 ```sh
 aws --endpoint-url http://localhost:9000 s3 cp s3://my-bucket/hydrofabric/v2.2/conus_nextgen.gpkg \
