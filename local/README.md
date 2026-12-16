@@ -34,6 +34,8 @@ Needs Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl, and the
   fork: the MinIO community edition is archived, and RustFS is Apache-2.0.
 - `stac-browser.sh`: STAC Browser for hydrowf-ogc's catalog, a container beside kind (see
   [STAC Browser](#stac-browser-the-catalog-ui)).
+- `pygeoapi-config.yml`, `run-ogc.sh`: hydrowf-ogc with everything below wired in, a container beside kind (see
+  [Run hydrowf-ogc](#run-hydrowf-ogc)).
 
 The bucket is on a volume, so it survives a RustFS pod restart; `down.sh` deletes it.
 
@@ -64,6 +66,26 @@ fill the cluster.
 
 A cluster changed with `kubectl patch` before this needs `kubectl apply --server-side --force-conflicts` on the
 config map once (the patch owns the field), or `up.sh` stops on a conflict.
+
+## Run hydrowf-ogc
+
+[pygeoapi-config.yml](pygeoapi-config.yml) is hydrowf-ogc's config for this cluster: Argo, the bucket, the
+registry on `:8002` (its processes: seed it from hydrowf-tools, hydrowf-registry README "Run it locally"),
+`produced_by` publishing, read and upload keys, the step-key vendor and the quota. hydrowf-ogc's own
+`pygeoapi-config.yml` stays generic. Once the steps it needs are done (`up.sh`, then the sections below:
+`s3-reader.sh`, `s3-writer.sh`, `keycloak-ogc-client.sh`):
+
+```sh
+(cd ../../hydrowf-ogc && docker build -t hydrowf-ogc:dev .)
+./run-ogc.sh        # == hydrowf-ogc on http://localhost:8010/ogc: 52 processes (from the registry on :8002)
+```
+
+It runs the container on the host network, as you (the token `vendor-access.sh` writes is yours alone), with the
+kind node's and gateway's addresses in `KIND_NODE` and `KIND_GATEWAY`, which the config's `${...}` read, so a
+recreated cluster needs nothing edited. Its keys go to `~/.config/hydrowf/kind-hydrowf/ogc.env` (mode 600),
+never on a command line. Run it again after rebuilding the image or recreating the cluster; it replaces the
+container. `IMAGE`, `NAME`, `PORT` and `VENDOR_PORT` change the defaults (`hydrowf-ogc:dev`, `hydrowf-ogc`, 8010,
+8011). pygeoapi expands `${...}` only in plain (unquoted) values, so keep those unquoted when editing.
 
 ## Running hydrowf pipelines
 

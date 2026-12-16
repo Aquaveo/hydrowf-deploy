@@ -1,0 +1,55 @@
+# hydrowf-ogc beside the local kind cluster: the whole platform, for development. Run it with ./run-ogc.sh,
+# which sets KIND_NODE (the kind node's address: Argo, and S3 as step pods and your browser reach it) and
+# KIND_GATEWAY (this machine as step pods reach it). Its processes are the pipelines of the registry on :8002,
+# seeded from hydrowf-tools (hydrowf-registry README, "Run it locally"). Development only: Argo's certificate is
+# self-signed, and RustFS takes any role ARN.
+server:
+  bind: {host: 127.0.0.1, port: 8010}
+  url: ${PYGEOAPI_SERVER_URL:-http://localhost:8010/ogc}
+  mimetype: application/json; charset=UTF-8
+  encoding: utf-8
+  languages: [en-US]
+  limits: {default_items: 100, max_items: 100}   # one page: /processes gives no `next` link
+  map:
+    url: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+    attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  manager:
+    name: hydrowf_ogc.manager.ArgoManager
+    connection:
+      host: https://${KIND_NODE:-172.18.0.2}:32746   # argo-server's NodePort
+      namespace: argo
+      bucket: my-bucket
+      verify_ssl: false
+      entrypoints: {}
+      shared_inputs: [hydrofabric/]                # the hosted hydrofabric (README, "Hosted hydrofabric")
+      retention: {days: 30}
+      registry: {url: 'http://127.0.0.1:8002'}
+      publish: {client_id: hydrowf-ogc}            # keycloak-ogc-client.sh
+      credentials:                                 # README, "Read keys for job outputs"
+        role_arn: arn:aws:iam::0:role/hydrowf-reader
+        sts_endpoint: http://${KIND_NODE:-172.18.0.2}:30900
+        steps:                                     # README, "Steps that read in place"
+          vendor_url: http://${KIND_GATEWAY:-172.18.0.1}:${VENDOR_PORT:-8011}/step-keys
+          init_image: curlimages/curl@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69   # 8.11.1
+          s3_endpoint: http://${KIND_NODE:-172.18.0.2}:30900
+      downloads:
+        endpoint: http://${KIND_NODE:-172.18.0.2}:30900   # plain, not quoted: pygeoapi expands ${} only there
+      uploads:                                     # README, "Upload keys and sealed copies"
+        role_arn: arn:aws:iam::0:role/hydrowf-writer
+        sts_endpoint: http://${KIND_NODE:-172.18.0.2}:30900
+        s3_endpoint: http://${KIND_NODE:-172.18.0.2}:30900
+      quota: {gb: 50}
+    output_dir: /tmp             # required by pygeoapi's schema; ArgoManager doesn't use it
+logging:
+  level: INFO
+metadata:
+  identification:
+    title: hydrowf (local)
+    description: hydrowf pipelines as OGC API - Processes, run on Argo Workflows
+    keywords: [hydrology, workflows]
+    url: https://github.com/Aquaveo/hydrowf-ogc
+    terms_of_service: https://creativecommons.org/licenses/by/4.0/
+  license: {name: CC-BY 4.0 license, url: 'https://creativecommons.org/licenses/by/4.0/'}
+  provider: {name: Aquaveo, url: 'https://aquaveo.com'}
+  contact: {name: hydrowf developers}
+resources: {}                    # the processes come from the registry
