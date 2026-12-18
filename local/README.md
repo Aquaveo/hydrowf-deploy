@@ -26,6 +26,10 @@ Needs Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl, and the
   become NodePorts, and workflow pods (service account `default`) may no longer create pods or
   workflows (see [Steps that read in place](#steps-that-read-in-place)), and the controller runs without a
   parallelism limit or retention policy (see [Argo's controller limits](#argos-controller-limits)).
+- `argo-offload.yaml`: Argo's controller (service account `argo`) may create ConfigMaps in `argo`, nothing else.
+  Argo hands a step its template in one environment variable; past about 128 KiB (a step with a large config) it
+  stores the template in a ConfigMap the Workflow owns, deleted with it. Checked on kind: a 200 KB config and a
+  60 KB config of `<` ran, and their ConfigMaps went with their workflows.
 - `hydrowf-ogc.yaml`: hydrowf-ogc's service account for its step-key vendor: create TokenReviews, get
   pods in `argo`, nothing else.
 - `rustfs.yaml`: RustFS on a 50 Gi volume, behind the quick-start's `minio` Service and with its
