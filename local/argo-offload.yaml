@@ -1,0 +1,24 @@
+# Argo hands each step its template in one environment variable; past about 128 KiB (Linux's limit for one string)
+# the controller stores it in a ConfigMap instead, which the quick-start's controller role may only read. This lets
+# the controller (service account `argo`) create ConfigMaps in this namespace only, so steps with
+# large configs (up to hydrowf-core's 256 KiB per config) run. Workflow pods (`default`) get nothing new.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argo-template-offload
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [create]          # reading is the quick-start's argo-cluster-role; the Workflow owns it, so it goes with it
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argo-template-offload
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argo-template-offload
+subjects:
+  - kind: ServiceAccount
+    name: argo
