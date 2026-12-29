@@ -38,6 +38,8 @@ Needs Docker, [kind](https://kind.sigs.k8s.io/), kubectl, curl, and the
   fork: the MinIO community edition is archived, and RustFS is Apache-2.0.
 - `stac-browser.sh`: STAC Browser for hydrowf-ogc's catalog, a container beside kind (see
   [STAC Browser](#stac-browser-the-catalog-ui)).
+- `local-registry.sh`: an image registry beside kind on `localhost:5001`, which the nodes pull from (see
+  [Local image registry](#local-image-registry-tools-from-your-own-images)).
 - `pygeoapi-config.yml`, `run-ogc.sh`: hydrowf-ogc with everything below wired in, a container beside kind (see
   [Run hydrowf-ogc](#run-hydrowf-ogc)).
 
@@ -292,6 +294,38 @@ CATALOG=http://localhost:8010/ogc/stac PORT=8091 ./stac-browser.sh     # hydrowf
 Checked: STAC Browser rendered a catalog seeded from hydrowf-ogc's `entries.yaml` in a headless Chromium
 (Playwright): the NWM forcing collection, and its Item with the CONUS footprint, the 1979-2023 period, the S3
 asset and the hydrowf properties, with no console errors.
+
+## Local image registry (tools from your own images)
+
+A tool added in the studio from its image (Library → Add a tool) is pinned to its registry's digest. To try one
+without pushing anywhere public, run a registry beside kind on `localhost:5001` (kind's
+[local-registry setup](https://kind.sigs.k8s.io/docs/user/local-registry/)):
+
+```bash
+./local-registry.sh                                                   # registry:2 as container kind-registry
+docker tag ngen-owp-only:0.1.1 localhost:5001/ngen-owp-only:0.1.1
+docker push localhost:5001/ngen-owp-only:0.1.1
+```
+
+- **Pulling:** the cluster's nodes pull `localhost:5001/<name>` from the `kind-registry` container over the kind
+  network.
+  - `kind-config.yaml` turns on containerd's `config_path`, and the script writes `hosts.toml` for
+    `localhost:5001` on each node.
+  - On a cluster made before that patch, the script adds `config_path` and restarts containerd once.
+  - It stops, without restarting containerd, on a node whose `config.toml` isn't version 2 or already has a
+    registry table but no `config_path`: set it by hand there.
+- **The studio:** reads the image's label through its dev-only `images_dev_registry` setting (`localhost:5001`),
+  the one registry it reads over plain http on a private address. The tool's image is then
+  `localhost:5001/<name>@sha256:…`, which hydrowf-core accepts since cd14c20.
+- **Running it again** keeps the registry and what was pushed to it, and adds only what's missing. It also
+  publishes kind's `local-registry-hosting` ConfigMap. `down.sh` removes the registry with the cluster.
+- **No auth:** the host side listens on `127.0.0.1` only, but any pod or container on the kind network can push to
+  `kind-registry:5000` and move a tag. A tool's digest pin still names the exact image it ran. Dev only.
+
+Checked:
+- **This cluster:** a tool added this way from `ngen-owp-only` ran as an Argo step. Its output equalled the same
+  image's run as `hydrowf/ngen-run-owp@0.1.1`.
+- **Fresh clusters:** a first pull from `localhost:5001`, both with and without the kind-config patch.
 
 ## Steps that read in place (hydrowf-ogc's step-key vendor)
 
